@@ -1,0 +1,83 @@
+name: Sync Teammate & Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # Vérifie automatiquement les mises à jour du coéquipier toutes les 30 minutes
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-and-deploy
+  cancel-in-progress: false
+
+jobs:
+  sync-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Sync updates from teammate (josuekasongo/SHINYMEDIA)
+        id: sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add coequipier https://github.com/josuekasongo/SHINYMEDIA.git 2>/dev/null || \
+            git remote set-url coequipier https://github.com/josuekasongo/SHINYMEDIA.git
+
+          git fetch coequipier main
+
+          if git merge-base --is-ancestor coequipier/main HEAD; then
+            echo "Aucun nouveau commit chez le coéquipier."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nouveaux commits détectés chez le coéquipier, fusion en cours..."
+            if ! git merge --no-edit coequipier/main; then
+              CONFLICTS=$(git diff --name-only --diff-filter=U)
+              if [ "$CONFLICTS" = "vite.config.js" ]; then
+                echo "Conflit attendu sur vite.config.js : conservation de base '/SHINY-MEDIA/'."
+                git checkout --ours vite.config.js
+                git add vite.config.js
+                git commit --no-edit
+              else
+                echo "Conflits détectés dans : $CONFLICTS"
+                git merge --abort
+                exit 1
+              fi
+            fi
+
+            git push origin main
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.sync.outputs.updated == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.sync.outputs.updated == 'true'
+        run: npm ci
+
+      - name: Build production bundle
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.sync.outputs.updated == 'true'
+        run: npm run predeploy
+
+      - name: Deploy to GitHub Pages (gh-pages)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.sync.outputs.updated == 'true'
+        run: |
+          npx gh-pages -d dist \
+            -r "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            -u "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
