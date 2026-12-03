@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -7,13 +7,16 @@ import {
   Eye,
   Facebook,
   Linkedin,
+  MapPin,
   MessageSquare,
   Send,
   Share2,
-  Twitter
+  Twitter,
+  X
 } from 'lucide-react';
 import { useArticles } from '../../context/ArticleContext';
 import { articlesApi, commentsApi } from '../../services/api';
+import { HighlightText, useSearchAutoScroll } from '../../utils/searchHighlight';
 
 const normalizeCategorySlug = (value = '') =>
   value
@@ -25,12 +28,16 @@ const normalizeCategorySlug = (value = '') =>
 
 export default function ArticleDetail() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const q = searchParams.get('q') || '';
   const { articles, getArticleById } = useArticles();
   const article = getArticleById(id);
 
+  useSearchAutoScroll(q, article?.id);
+
   const [views, setViews] = useState(article?.views || 0);
   const [comments, setComments] = useState([]);
-  const [commentForm, setCommentForm] = useState({ authorName: '', content: '' });
+  const [commentForm, setCommentForm] = useState({ authorName: '', content: '', website: '' });
   const [submittingComment, setSubmittingComment] = useState(false);
   const [commentFeedback, setCommentFeedback] = useState('');
   const [copied, setCopied] = useState(false);
@@ -106,11 +113,12 @@ export default function ArticleDetail() {
         articleId: Number(article.id),
         authorName: commentForm.authorName.trim(),
         content: commentForm.content.trim(),
+        website: commentForm.website,
       });
       if (res?.comment) {
         setComments((prev) => [res.comment, ...prev]);
       }
-      setCommentForm({ authorName: '', content: '' });
+      setCommentForm({ authorName: '', content: '', website: '' });
       setCommentFeedback('Votre commentaire a été publié.');
     } catch {
       const localComment = {
@@ -120,7 +128,7 @@ export default function ArticleDetail() {
         createdAt: new Date().toISOString(),
       };
       setComments((prev) => [localComment, ...prev]);
-      setCommentForm({ authorName: '', content: '' });
+      setCommentForm({ authorName: '', content: '', website: '' });
       setCommentFeedback('Commentaire ajouté localement.');
     } finally {
       setSubmittingComment(false);
@@ -160,9 +168,25 @@ export default function ArticleDetail() {
           </Link>
         </div>
 
+        {/* Search jump indicator */}
+        {q && (
+          <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs font-sans text-amber-900">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
+              Occurrence recherchée : <strong className="font-bold">« {q} »</strong>
+            </span>
+            <Link
+              to={`/article/${article.id}`}
+              className="inline-flex items-center gap-1 font-bold text-amber-800 hover:text-slate-900"
+            >
+              <X className="w-3.5 h-3.5" /> Effacer
+            </Link>
+          </div>
+        )}
+
         {/* Title & Meta */}
         <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 leading-tight font-serif">
-          {article.title}
+          <HighlightText text={article.title} query={q} />
         </h1>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between border-y border-slate-200 py-4 mb-8 gap-4">
@@ -250,12 +274,12 @@ export default function ArticleDetail() {
         {/* Content */}
         <div className="prose prose-lg prose-slate max-w-none font-sans text-slate-800 leading-relaxed mb-16">
           <p className="text-xl font-medium text-slate-900 mb-8 leading-relaxed border-l-4 border-brand-accent pl-6">
-            {article.summary}
+            <HighlightText text={article.summary} query={q} />
           </p>
 
           {article.content.split('\n').map((paragraph, idx) => (
             <p key={idx} className="mb-6">
-              {paragraph}
+              <HighlightText text={paragraph} query={q} />
             </p>
           ))}
         </div>
@@ -268,6 +292,16 @@ export default function ArticleDetail() {
           </h2>
 
           <form onSubmit={handleCommentSubmit} className="bg-slate-50 border border-slate-200 rounded-2xl p-6 mb-8 space-y-4">
+            <input
+              type="text"
+              name="website"
+              value={commentForm.website}
+              onChange={(e) => setCommentForm((p) => ({ ...p, website: e.target.value }))}
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="hidden"
+            />
             <div className="grid sm:grid-cols-2 gap-4">
               <input
                 type="text"

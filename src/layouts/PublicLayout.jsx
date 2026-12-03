@@ -4,6 +4,15 @@ import { Facebook, Instagram, Twitter, Youtube, ChevronRight, Menu, X, Search } 
 import { useTranslation } from 'react-i18next';
 import Logo from '../components/Logo';
 import { useSite } from '../context/SiteContext';
+import { useArticles } from '../context/ArticleContext';
+import { normalizeForSearch } from '../utils/searchHighlight';
+
+function safeExternalUrl(url) {
+  if (!url || typeof url !== 'string') return '#';
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return '#';
+}
 
 function PublicLayout() {
   const location = useLocation();
@@ -12,36 +21,69 @@ function PublicLayout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const { t } = useTranslation();
-  const { siteContent } = useSite();
+  const { siteContent, categories: rawCategories, services } = useSite();
+  const { articles } = useArticles();
   const general = siteContent.general || {};
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
     setIsMobileMenuOpen(false);
-    navigate(trimmed ? `/recherche?q=${encodeURIComponent(trimmed)}` : '/recherche');
+    if (!trimmed) {
+      navigate('/recherche');
+      return;
+    }
+
+    const qNorm = normalizeForSearch(trimmed);
+    const matchedTargets = [];
+
+    for (const art of articles) {
+      if ((art.status || 'published') !== 'published') continue;
+      const hay = normalizeForSearch(`${art.title} ${art.summary} ${art.content} ${art.category} ${art.author}`);
+      if (hay.includes(qNorm)) {
+        matchedTargets.push(`/article/${art.id}?q=${encodeURIComponent(trimmed)}`);
+      }
+    }
+
+    const pageChecks = [
+      { path: '/apropos', text: Object.values(siteContent.apropos || {}).join(' ') },
+      { path: '/contact', text: Object.values(siteContent.contact || {}).join(' ') },
+      { path: '/autres', text: Object.values(siteContent.autres || {}).join(' ') },
+      {
+        path: '/services',
+        text: [
+          ...Object.values(siteContent.services || {}),
+          ...services.filter((s) => s.isActive !== false).map((s) => `${s.name} ${s.desc} ${s.longDesc || ''} ${(s.details || []).join(' ')}`),
+        ].join(' '),
+      },
+    ];
+    for (const pg of pageChecks) {
+      if (normalizeForSearch(pg.text).includes(qNorm)) {
+        matchedTargets.push(`${pg.path}?q=${encodeURIComponent(trimmed)}`);
+      }
+    }
+
+    if (matchedTargets.length === 1) {
+      navigate(matchedTargets[0]);
+      return;
+    }
+
+    navigate(`/recherche?q=${encodeURIComponent(trimmed)}`);
   };
 
-  const categories = [
-    { name: "À la Une", path: "/" },
-    { name: "Politique", path: "/category/politique" },
-    { name: "Économie", path: "/category/economie" },
-    { name: "Société", path: "/category/societe" },
-    { name: "Culture", path: "/category/culture" },
-    { name: "Sport", path: "/category/sport" },
-    { name: "Autres", path: "/autres" }
-  ];
+  const categories = rawCategories.filter((c) => c.isActive !== false);
+  const footerRubriques = categories.filter((c) => c.path !== '/').slice(0, 5);
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
-      {/* Top Bar - Very thin, for date and tiny links */}
-      <div className="bg-slate-900 text-slate-300 py-1 text-xs font-sans">
+      {/* Top Bar - Fond clair, seul le pied de page reste sombre */}
+      <div className="bg-slate-50 border-b border-slate-200 text-slate-600 py-1.5 text-xs font-sans">
         <div className="max-w-7xl mx-auto px-6 flex justify-between items-center">
           <div>{new Date().toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
-          <div className="flex gap-4">
-            <Link to="/apropos" className="hover:text-white transition-colors">À propos</Link>
-            <Link to="/contact" className="hover:text-white transition-colors">Contact</Link>
-            <Link to="/login" className="hover:text-white transition-colors">Espace Rédaction</Link>
+          <div className="flex gap-4 font-medium">
+            <Link to="/apropos" className="hover:text-brand-accent transition-colors">{general.topLinkAbout || 'À propos'}</Link>
+            <Link to="/contact" className="hover:text-brand-accent transition-colors">{general.topLinkContact || 'Contact'}</Link>
+            <Link to="/login" className="hover:text-brand-accent transition-colors">{general.topLinkAdmin || 'Espace Rédaction'}</Link>
           </div>
         </div>
       </div>
@@ -151,16 +193,16 @@ function PublicLayout() {
               {general.footerDesc}
             </p>
             <div className="flex gap-3">
-              <a href={general.facebookUrl || '#'} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-brand-accent hover:text-white transition-all hover:-translate-y-1">
+              <a href={safeExternalUrl(general.facebookUrl)} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-brand-accent hover:text-white transition-all hover:-translate-y-1">
                  <Facebook className="w-5 h-5" />
               </a>
-              <a href={general.instagramUrl || '#'} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-brand-accent hover:text-white transition-all hover:-translate-y-1">
+              <a href={safeExternalUrl(general.instagramUrl)} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-brand-accent hover:text-white transition-all hover:-translate-y-1">
                  <Instagram className="w-5 h-5" />
               </a>
-              <a href={general.twitterUrl || '#'} target="_blank" rel="noopener noreferrer" aria-label="Twitter" className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-brand-accent hover:text-white transition-all hover:-translate-y-1">
+              <a href={safeExternalUrl(general.twitterUrl)} target="_blank" rel="noopener noreferrer" aria-label="Twitter" className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-brand-accent hover:text-white transition-all hover:-translate-y-1">
                  <Twitter className="w-5 h-5" />
               </a>
-              <a href={general.youtubeUrl || '#'} target="_blank" rel="noopener noreferrer" aria-label="YouTube" className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-brand-accent hover:text-white transition-all hover:-translate-y-1">
+              <a href={safeExternalUrl(general.youtubeUrl)} target="_blank" rel="noopener noreferrer" aria-label="YouTube" className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-brand-accent hover:text-white transition-all hover:-translate-y-1">
                  <Youtube className="w-5 h-5" />
               </a>
             </div>
@@ -168,19 +210,19 @@ function PublicLayout() {
 
           {/* Links Column 1 */}
           <div className="flex flex-col items-center md:items-start">
-            <h3 className="text-white font-bold text-sm mb-6 uppercase tracking-widest">Rubriques</h3>
+            <h3 className="text-white font-bold text-sm mb-6 uppercase tracking-widest">{general.footerCategoriesTitle || 'Rubriques'}</h3>
             <nav className="flex flex-col gap-4 text-sm">
-              <Link to="/category/politique" className="hover:text-brand-accent transition-colors flex items-center gap-2"><ChevronRight className="w-4 h-4 text-slate-600" /> Politique</Link>
-              <Link to="/category/economie" className="hover:text-brand-accent transition-colors flex items-center gap-2"><ChevronRight className="w-4 h-4 text-slate-600" /> Économie</Link>
-              <Link to="/category/societe" className="hover:text-brand-accent transition-colors flex items-center gap-2"><ChevronRight className="w-4 h-4 text-slate-600" /> Société</Link>
-              <Link to="/category/culture" className="hover:text-brand-accent transition-colors flex items-center gap-2"><ChevronRight className="w-4 h-4 text-slate-600" /> Culture</Link>
-              <Link to="/autres" className="hover:text-brand-accent transition-colors flex items-center gap-2"><ChevronRight className="w-4 h-4 text-slate-600" /> Autres</Link>
+              {footerRubriques.map((cat) => (
+                <Link key={cat.id || cat.path} to={cat.path} className="hover:text-brand-accent transition-colors flex items-center gap-2">
+                  <ChevronRight className="w-4 h-4 text-slate-600" /> {cat.name}
+                </Link>
+              ))}
             </nav>
           </div>
 
           {/* Links Column 2 */}
           <div className="flex flex-col items-center md:items-start">
-            <h3 className="text-white font-bold text-sm mb-6 uppercase tracking-widest">Le Journal</h3>
+            <h3 className="text-white font-bold text-sm mb-6 uppercase tracking-widest">{general.footerJournalTitle || 'Le Journal'}</h3>
             <nav className="flex flex-col gap-4 text-sm">
               <Link to="/apropos" className="hover:text-brand-accent transition-colors flex items-center gap-2"><ChevronRight className="w-4 h-4 text-slate-600" /> La Rédaction</Link>
               <Link to="/services" className="hover:text-brand-accent transition-colors flex items-center gap-2"><ChevronRight className="w-4 h-4 text-slate-600" /> Nos Services</Link>

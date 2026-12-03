@@ -1,13 +1,17 @@
 import { MessageSquare, Wand2, Rocket, ArrowRight, CheckCircle2, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useSite } from '../../context/SiteContext';
 import { renderServiceIcon } from '../../utils/serviceIcons';
+import { HighlightText, useSearchAutoScroll } from '../../utils/searchHighlight';
 
 export default function Services() {
   const { services: rawServices, siteContent } = useSite();
   const cfg = siteContent.services || {};
   const [selectedService, setSelectedService] = useState(null);
+  const [searchParams] = useSearchParams();
+  const q = searchParams.get('q') || '';
+  useSearchAutoScroll(q);
 
   const services = rawServices.filter((s) => s.isActive !== false);
 
@@ -128,10 +132,10 @@ export default function Services() {
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
             <h2 className="text-4xl font-extrabold text-slate-900 mb-4">
-              Notre <span className="text-gradient">Méthodologie</span>
+              {cfg.methTitle1 || 'Notre'} <span className="text-gradient">{cfg.methTitle2 || 'Méthodologie'}</span>
             </h2>
             <p className="text-slate-500 text-lg max-w-2xl mx-auto">
-              Une approche structurée et collaborative pour garantir le succès de votre projet de A à Z.
+              {cfg.methDesc}
             </p>
           </div>
 
@@ -142,9 +146,9 @@ export default function Services() {
               <div className="w-24 h-24 mx-auto bg-slate-50 rounded-full border-4 border-white shadow-xl shadow-slate-200/50 flex items-center justify-center mb-6 text-yellow-500">
                 <MessageSquare className="w-10 h-10" />
               </div>
-              <h3 className="text-xl font-bold text-slate-800 mb-3">1. Écoute &amp; Analyse</h3>
+              <h3 className="text-xl font-bold text-slate-800 mb-3">{cfg.meth1Title || '1. Écoute & Analyse'}</h3>
               <p className="text-slate-500 leading-relaxed">
-                Nous prenons le temps de comprendre vos besoins, votre audience et vos objectifs pour définir la meilleure stratégie.
+                {cfg.meth1Desc}
               </p>
             </div>
 
@@ -152,9 +156,9 @@ export default function Services() {
               <div className="w-24 h-24 mx-auto bg-yellow-500 rounded-full border-4 border-white shadow-xl shadow-yellow-500/30 flex items-center justify-center mb-6 text-white">
                 <Wand2 className="w-10 h-10" />
               </div>
-              <h3 className="text-xl font-bold text-slate-800 mb-3">2. Création &amp; Production</h3>
+              <h3 className="text-xl font-bold text-slate-800 mb-3">{cfg.meth2Title || '2. Création & Production'}</h3>
               <p className="text-slate-500 leading-relaxed">
-                Notre équipe d'experts donne vie à vos idées grâce à des équipements professionnels et une créativité sans limite.
+                {cfg.meth2Desc}
               </p>
             </div>
 
@@ -162,9 +166,9 @@ export default function Services() {
               <div className="w-24 h-24 mx-auto bg-slate-900 rounded-full border-4 border-white shadow-xl shadow-slate-900/20 flex items-center justify-center mb-6 text-yellow-400">
                 <Rocket className="w-10 h-10" />
               </div>
-              <h3 className="text-xl font-bold text-slate-800 mb-3">3. Déploiement &amp; Impact</h3>
+              <h3 className="text-xl font-bold text-slate-800 mb-3">{cfg.meth3Title || '3. Déploiement & Impact'}</h3>
               <p className="text-slate-500 leading-relaxed">
-                Nous diffusons vos contenus sur les canaux adaptés et mesurons les résultats pour maximiser votre retour sur investissement.
+                {cfg.meth3Desc}
               </p>
             </div>
           </div>
@@ -176,10 +180,10 @@ export default function Services() {
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-20">
             <h2 className="text-4xl font-extrabold text-slate-900 mb-4">
-              Catalogue des <span className="text-gradient">Services</span>
+              {cfg.catTitle1 || 'Catalogue des'} <span className="text-gradient">{cfg.catTitle2 || 'Services'}</span>
             </h2>
             <p className="text-slate-500 text-lg max-w-2xl mx-auto">
-              Découvrez en détail ce que SHINY MÉDIA peut accomplir pour vous.
+              {cfg.catDesc}
             </p>
           </div>
 
@@ -212,14 +216,18 @@ export default function Services() {
                 </div>
 
                 <div className="p-6 flex flex-col flex-grow w-full">
-                  <h3 className="text-xl font-bold text-slate-900 mb-2">{service.name}</h3>
-                  <p className="text-slate-500 text-sm leading-relaxed mb-4 flex-grow">{service.desc}</p>
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">
+                    <HighlightText text={service.name} query={q} />
+                  </h3>
+                  <p className="text-slate-500 text-sm leading-relaxed mb-4 flex-grow">
+                    <HighlightText text={service.desc} query={q} />
+                  </p>
                   {Array.isArray(service.details) && service.details.length > 0 && (
                     <ul className="space-y-2 pt-4 border-t border-slate-100">
                       {service.details.map((detail, i) => (
                         <li key={i} className="flex items-center gap-2 text-xs text-slate-600 font-medium">
                           <CheckCircle2 className="w-4 h-4 text-yellow-500 flex-shrink-0" />
-                          {detail}
+                          <HighlightText text={detail} query={q} />
                         </li>
                       ))}
                     </ul>

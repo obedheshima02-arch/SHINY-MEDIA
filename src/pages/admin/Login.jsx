@@ -1,14 +1,30 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Lock, Mail, ShieldCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  KeyRound,
+  Lock,
+  Mail,
+  ShieldCheck
+} from 'lucide-react';
 import Logo from '../../components/Logo';
 import { useAuth } from '../../context/AuthContext';
+import { authApi } from '../../services/api';
 
 function Login() {
+  const [mode, setMode] = useState('login'); // 'login' | 'forgot_request' | 'forgot_confirm'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [devResetCode, setDevResetCode] = useState('');
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
   const navigate = useNavigate();
   const { login, isAuthenticated } = useAuth();
 
@@ -18,9 +34,16 @@ function Login() {
     }
   }, [isAuthenticated, navigate]);
 
+  const switchMode = (nextMode) => {
+    setError('');
+    setSuccessMsg('');
+    setMode(nextMode);
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccessMsg('');
     setSubmitting(true);
 
     try {
@@ -37,78 +60,279 @@ function Login() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-slate-900 flex items-center justify-center px-6 py-12 font-sans relative overflow-hidden">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(185,28,28,0.18)_0%,transparent_60%)]" />
+  const handleRequestReset = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+    setDevResetCode('');
+    setSubmitting(true);
 
-      <div className="w-full max-w-md bg-slate-800/90 backdrop-blur-xl border border-slate-700/70 rounded-3xl p-8 shadow-2xl relative z-10">
+    try {
+      const res = await authApi.requestPasswordReset(email.trim());
+      setSuccessMsg(res.message);
+      if (res.devCode) {
+        setDevResetCode(res.devCode);
+      }
+      setMode('forgot_confirm');
+    } catch (err) {
+      if (err.message === 'BACKEND_UNAVAILABLE' || err.message === 'BACKEND_UNREACHABLE') {
+        setError('Serveur PHP/MySQL inaccessible. Démarrez Laragon pour réinitialiser le mot de passe.');
+      } else {
+        setError(err.message || 'Impossible de générer le code de réinitialisation.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmReset = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+
+    if (newPassword.length < 8) {
+      setError('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setError('La confirmation ne correspond pas au nouveau mot de passe.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await authApi.confirmPasswordReset(email.trim(), resetCode.trim(), newPassword);
+      setPassword('');
+      setResetCode('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setDevResetCode('');
+      setMode('login');
+      setSuccessMsg(res.message || 'Mot de passe réinitialisé avec succès.');
+    } catch (err) {
+      setError(err.message || 'Code invalide ou expiré.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-6 py-12 font-sans relative overflow-hidden">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-8 shadow-xl relative z-10">
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="bg-white p-2.5 rounded-2xl shadow-lg mb-4">
+          <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-2xl shadow-sm mb-4">
             <Logo className="h-12 w-auto text-slate-900" />
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-emerald-400 mb-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full mb-3">
             <ShieldCheck className="w-3.5 h-3.5" /> Espace Rédaction
           </span>
-          <h1 className="text-2xl font-bold text-white font-serif">
-            Connexion Administrateur
+          <h1 className="text-2xl font-bold text-slate-900 font-serif">
+            {mode === 'login'
+              ? 'Connexion Administrateur'
+              : 'Mot de passe oublié'}
           </h1>
         </div>
 
         {error && (
-          <div className="mb-5 bg-rose-950/70 border border-rose-500/50 p-3.5 rounded-xl text-rose-200 flex items-center gap-2.5 text-xs">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          <div className="mb-5 bg-rose-50 border border-rose-200 p-3.5 rounded-xl text-rose-700 flex items-center gap-2.5 text-xs">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-              Adresse email
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                placeholder="redaction@shinymedia.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-900/90 text-white placeholder-slate-500 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 text-sm"
-                required
-              />
-            </div>
+        {successMsg && (
+          <div className="mb-5 bg-emerald-50 border border-emerald-200 p-3.5 rounded-xl text-emerald-800 flex items-center gap-2.5 text-xs">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{successMsg}</span>
           </div>
+        )}
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-              Mot de passe
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-900/90 text-white placeholder-slate-500 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 text-sm"
-                required
-              />
+        {mode === 'login' && (
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Adresse e-mail
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  placeholder="redaction@shinymedia.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent text-sm"
+                  required
+                />
+              </div>
             </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full mt-2 py-3.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 disabled:opacity-60 text-white font-bold text-sm transition-all shadow-lg shadow-red-900/30"
-          >
-            {submitting ? 'Connexion en cours...' : 'Se connecter'}
-          </button>
-        </form>
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Mot de passe
+                </label>
+                <button
+                  type="button"
+                  onClick={() => switchMode('forgot_request')}
+                  className="text-xs font-semibold text-brand-accent hover:underline"
+                >
+                  Mot de passe oublié ?
+                </button>
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent text-sm"
+                  required
+                />
+              </div>
+            </div>
 
-        <div className="mt-6 pt-5 border-t border-slate-700/60 text-center">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full mt-2 py-3.5 rounded-xl bg-brand-accent hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm transition-all shadow-lg shadow-red-900/15"
+            >
+              {submitting ? 'Connexion en cours...' : 'Se connecter'}
+            </button>
+          </form>
+        )}
+
+        {mode === 'forgot_request' && (
+          <form onSubmit={handleRequestReset} className="space-y-4">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Saisissez l'adresse e-mail de votre compte Rédaction. Un code de vérification à 6 chiffres (valable 15 minutes) sera généré.
+            </p>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Adresse e-mail
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  placeholder="redaction@shinymedia.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent text-sm"
+                  required
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3.5 rounded-xl bg-brand-accent hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm transition-all"
+            >
+              {submitting ? 'Envoi en cours...' : 'Envoyer le code de réinitialisation'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="w-full py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+            >
+              Retour à la connexion
+            </button>
+          </form>
+        )}
+
+        {mode === 'forgot_confirm' && (
+          <form onSubmit={handleConfirmReset} className="space-y-4">
+            {devResetCode && (
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 text-xs text-blue-800">
+                <span className="font-bold block mb-0.5">Mode local (Laragon) :</span>
+                Code généré pour ce test :{' '}
+                <strong className="font-mono text-sm tracking-widest text-blue-950">
+                  {devResetCode}
+                </strong>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Code de vérification (6 chiffres)
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-brand-accent text-sm font-mono tracking-widest"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Nouveau mot de passe (8+ caractères)
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  minLength={8}
+                  placeholder="••••••••"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-brand-accent text-sm"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Confirmer le nouveau mot de passe
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  minLength={8}
+                  placeholder="••••••••"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-brand-accent text-sm"
+                  required
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3.5 rounded-xl bg-brand-accent hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm transition-all"
+            >
+              {submitting ? 'Validation...' : 'Réinitialiser le mot de passe'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="w-full py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+            >
+              Retour à la connexion
+            </button>
+          </form>
+        )}
+
+        <div className="mt-6 pt-5 border-t border-slate-200 text-center">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors"
+            className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-brand-accent transition-colors font-medium"
           >
             <ArrowLeft className="w-4 h-4" /> Retour au site
           </Link>

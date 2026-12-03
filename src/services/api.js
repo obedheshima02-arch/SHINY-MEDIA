@@ -1,11 +1,27 @@
-const DEFAULT_LOCAL_API = 'http://localhost/shiny-backend/api';
+const resolveApiBaseUrl = () => {
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
+  }
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL ||
-  (typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? DEFAULT_LOCAL_API
-    : '');
+  if (typeof window === 'undefined') {
+    return '';
+  }
+
+  const host = window.location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return 'http://localhost/shiny-backend/api';
+  }
+
+  // Sur GitHub Pages (hébergement statique uniquement), pas de backend PHP local
+  if (host.endsWith('.github.io')) {
+    return '';
+  }
+
+  // En hébergement en ligne PHP/MySQL standard sur le même domaine
+  return `${window.location.origin}/shiny-backend/api`;
+};
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export const TOKEN_STORAGE_KEY = 'shiny_media_token';
 
@@ -53,6 +69,10 @@ export async function apiRequest(endpoint, options = {}) {
     throw new Error('INVALID_BACKEND_RESPONSE');
   }
 
+  if (response.status === 401 && token && !options.skipAuthEvent) {
+    window.dispatchEvent(new CustomEvent('shiny:auth-expired'));
+  }
+
   if (!response.ok) {
     const err = new Error(data.error || `Erreur HTTP ${response.status}`);
     err.status = response.status;
@@ -66,13 +86,33 @@ export const authApi = {
   login: (email, password) =>
     apiRequest('/auth.php', {
       method: 'POST',
+      skipAuthEvent: true,
       body: JSON.stringify({ action: 'login', email, password }),
+    }),
+  logout: () =>
+    apiRequest('/auth.php', {
+      method: 'POST',
+      skipAuthEvent: true,
+      body: JSON.stringify({ action: 'logout' }),
     }),
   me: () => apiRequest('/auth.php', { method: 'GET' }),
   changePassword: (currentPassword, newPassword) =>
     apiRequest('/auth.php', {
       method: 'POST',
+      skipAuthEvent: true,
       body: JSON.stringify({ action: 'change_password', currentPassword, newPassword }),
+    }),
+  requestPasswordReset: (email) =>
+    apiRequest('/password_reset.php', {
+      method: 'POST',
+      skipAuthEvent: true,
+      body: JSON.stringify({ action: 'request', email }),
+    }),
+  confirmPasswordReset: (email, code, newPassword) =>
+    apiRequest('/password_reset.php', {
+      method: 'POST',
+      skipAuthEvent: true,
+      body: JSON.stringify({ action: 'confirm', email, code, newPassword }),
     }),
 };
 
@@ -140,6 +180,11 @@ export const usersApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updateRole: (id, role) =>
+    apiRequest(`/users.php?id=${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
   remove: (id) =>
     apiRequest(`/users.php?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -193,4 +238,26 @@ export const commentsApi = {
     apiRequest(`/comments.php?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+};
+
+export const categoriesApi = {
+  list: () => apiRequest('/categories.php', { method: 'GET' }),
+  create: (category) =>
+    apiRequest('/categories.php', {
+      method: 'POST',
+      body: JSON.stringify(category),
+    }),
+  update: (id, fields) =>
+    apiRequest(`/categories.php?id=${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(fields),
+    }),
+  remove: (id) =>
+    apiRequest(`/categories.php?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const auditApi = {
+  list: (limit = 50) => apiRequest(`/audit.php?limit=${encodeURIComponent(limit)}`, { method: 'GET' }),
 };
